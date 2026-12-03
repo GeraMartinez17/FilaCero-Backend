@@ -1,0 +1,23 @@
+# Environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Composer and Laravel runtime
+**/vendor/
+**/bootstrap/cache/*.php
+**/storage/*.key
+**/storage/framework/cache/**
+**/storage/framework/sessions/**
+**/storage/framework/views/**
+**/storage/logs/**
+deploy/.local-runtime/
+
+# Frontend/tooling
+**/node_modules/
+**/coverage/
+.phpunit.cache/
+.idea/
+.vscode/
+*.log
+*.pem

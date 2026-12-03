@@ -1,0 +1,2054 @@
+openapi: 3.1.0
+info:
+  title: FilaCero API
+  version: 3.1.0
+  description: |
+    Contrato único de los 42 endpoints públicos de FilaCero y sus 5 endpoints internos.
+    Las rutas públicas usan /api/v1; las rutas /internal/* solo están disponibles
+    en el listener loopback. El gateway genera X-Filacero-Request-Id y devuelve
+    X-Request-Id; no se debe confiar en un identificador de petición enviado por el cliente.
+    Todas las respuestas de error usan ErrorResponse y CORS no se habilita de forma abierta.
+servers:
+  - url: /api/v1
+    description: Gateway público
+tags:
+  - name: Usuarios
+  - name: Turnos
+  - name: Notificaciones
+  - name: Interno
+paths:
+  /auth/web/register:
+    post:
+      tags: [Usuarios]
+      operationId: registerWebAdmin
+      summary: Registrar administrador web
+      description: Público. Crea un administrador y establece las cookies de refresh y CSRF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/WebSessionCreated'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/web/login:
+    post:
+      tags: [Usuarios]
+      operationId: loginWeb
+      summary: Iniciar sesión web
+      description: Público. Solo admite roles admin y employee; un cliente recibe ROLE_NOT_ALLOWED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/WebSessionOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/web/refresh:
+    post:
+      tags: [Usuarios]
+      operationId: refreshWeb
+      summary: Renovar sesión web
+      description: Rota las cookies; valida mismo origen y CSRF. El refresh no se envía en JSON.
+      security:
+        - webRefreshCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          $ref: '#/components/responses/WebRefreshOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/web/logout:
+    post:
+      tags: [Usuarios]
+      operationId: logoutWeb
+      summary: Cerrar sesión web
+      description: Revoca la familia del refresh token y borra las cookies.
+      security:
+        - webRefreshCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Sesión revocada; no devuelve cuerpo.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              description: Cookies __Secure-fc_refresh y fc_csrf expiradas.
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/register:
+    post:
+      tags: [Usuarios]
+      operationId: registerMobileClient
+      summary: Registrar cliente móvil
+      description: Público. Crea una cuenta con rol client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/MobileSessionCreated'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/login:
+    post:
+      tags: [Usuarios]
+      operationId: loginMobile
+      summary: Iniciar sesión móvil
+      description: Público. Solo admite el rol client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/MobileSessionOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/refresh:
+    post:
+      tags: [Usuarios]
+      operationId: refreshMobile
+      summary: Renovar sesión móvil
+      description: Rota el refresh token de la familia mobile enviado en el cuerpo JSON.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/MobileSessionOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/logout:
+    post:
+      tags: [Usuarios]
+      operationId: logoutMobile
+      summary: Cerrar sesión móvil
+      description: Revoca la familia mobile del usuario autenticado.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '204':
+          description: Sesión revocada; no devuelve cuerpo.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /auth/me:
+    get:
+      tags: [Usuarios]
+      operationId: getCurrentUser
+      summary: Obtener el usuario autenticado
+      description: Cualquier rol; el perfil corresponde al subject del JWT.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /users/me:
+    put:
+      tags: [Usuarios]
+      operationId: updateCurrentUser
+      summary: Editar el perfil propio
+      description: Cualquier rol autenticado. Email no editable.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone]
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                phone:
+                  type: [string, 'null']
+                  maxLength: 20
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /users/me/password:
+    put:
+      tags: [Usuarios]
+      operationId: changeCurrentPassword
+      summary: Cambiar la contraseña propia
+      description: Cualquier rol autenticado. Revoca las demás sesiones y cumple la política D-29.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Contraseña actualizada; no devuelve cuerpo.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /users:
+    post:
+      tags: [Usuarios]
+      operationId: createEmployee
+      summary: Crear empleado
+      description: Rol admin. El empleado queda ligado al administrador del JWT.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEmployeeRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/UserOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    get:
+      tags: [Usuarios]
+      operationId: listEmployees
+      summary: Listar empleados propios
+      description: Rol admin. Solo devuelve empleados creados por el administrador autenticado.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ids
+          in: query
+          description: IDs separados por comas.
+          schema:
+            type: string
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedUsersOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Usuarios]
+      operationId: getEmployee
+      summary: Consultar empleado propio
+      description: Rol admin. Un empleado que pertenece a otro administrador responde 404.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Usuarios]
+      operationId: updateEmployee
+      summary: Editar o activar/desactivar un empleado propio
+      description: Rol admin. Desactivar revoca los refresh tokens del empleado.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                is_active:
+                  type: boolean
+              minProperties: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /users/{id}/password:
+    put:
+      tags: [Usuarios]
+      operationId: resetEmployeePassword
+      summary: Establecer nueva contraseña de un empleado
+      description: Rol admin; solo empleados creados por ese admin. Revoca todos sus refresh tokens; límite de 5 por minuto.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetEmployeePasswordRequest'
+      responses:
+        '204':
+          description: Contraseña actualizada; no devuelve cuerpo.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '429':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments:
+    get:
+      tags: [Turnos]
+      operationId: listEstablishments
+      summary: Listar establecimientos visibles
+      description: Cliente ve establecimientos activos que reciben turnos; empleado los asignados; admin los propios.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedEstablishmentsOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Turnos]
+      operationId: createEstablishment
+      summary: Crear establecimiento
+      description: Rol admin; owner_user_id se toma del JWT.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEstablishmentRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/EstablishmentOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Turnos]
+      operationId: getEstablishment
+      summary: Consultar establecimiento
+      description: Cliente requiere establecimiento activo; employee asignado; admin propietario. Fuera de alcance devuelve 404.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/EstablishmentOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags: [Turnos]
+      operationId: updateEstablishment
+      summary: Editar establecimiento propio
+      description: Rol admin propietario.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEstablishmentRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/EstablishmentOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    delete:
+      tags: [Turnos]
+      operationId: deactivateEstablishment
+      summary: Desactivar establecimiento
+      description: Rol admin propietario. Devuelve ESTABLISHMENT_HAS_ACTIVE_TICKETS si hay turnos activos.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Establecimiento desactivado; no devuelve cuerpo.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/accepting:
+    patch:
+      tags: [Turnos]
+      operationId: setEstablishmentAccepting
+      summary: Abrir o cerrar recepción de turnos
+      description: Admin propietario o empleado asignado.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accepting_tickets]
+              properties:
+                accepting_tickets:
+                  type: boolean
+      responses:
+        '200':
+          $ref: '#/components/responses/EstablishmentOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/staff:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Turnos]
+      operationId: listEstablishmentStaff
+      summary: Listar personal asignado
+      description: Rol admin propietario.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/StaffListOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Turnos]
+      operationId: assignEstablishmentStaff
+      summary: Asignar empleado
+      description: Rol admin propietario. El servicio valida al empleado sincrónicamente con Usuarios.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          $ref: '#/components/responses/StaffAssignmentCreated'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        '503':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/staff/{userId}:
+    delete:
+      tags: [Turnos]
+      operationId: removeEstablishmentStaff
+      summary: Quitar empleado de establecimiento
+      description: Rol admin propietario.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Asignación eliminada; no devuelve cuerpo.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/services:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Turnos]
+      operationId: listEstablishmentServices
+      summary: Listar servicios
+      description: Cliente ve servicios activos; empleado asignado; admin propietario. include_inactive solo se admite para admin.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: include_inactive
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          $ref: '#/components/responses/ServiceListOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Turnos]
+      operationId: createEstablishmentService
+      summary: Crear servicio
+      description: Rol admin propietario.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceWriteRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/ServiceOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /services/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Turnos]
+      operationId: updateService
+      summary: Editar servicio
+      description: Rol admin propietario del establecimiento.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ServiceOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+    delete:
+      tags: [Turnos]
+      operationId: deactivateService
+      summary: Desactivar servicio
+      description: Rol admin propietario del establecimiento.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Servicio desactivado; no devuelve cuerpo.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets:
+    post:
+      tags: [Turnos]
+      operationId: createTicket
+      summary: Solicitar turno
+      description: Rol client. Solo un turno activo por cliente y establecimiento; los avisos se encolan después del commit.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [establishment_id, service_id]
+              properties:
+                establishment_id:
+                  type: integer
+                  minimum: 1
+                service_id:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/me:
+    get:
+      tags: [Turnos]
+      operationId: listMyTickets
+      summary: Consultar historial propio
+      description: Rol client; filtra siempre por el sub del JWT.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TicketStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedTicketsOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/me/active:
+    get:
+      tags: [Turnos]
+      operationId: listMyActiveTickets
+      summary: Consultar turnos activos propios
+      description: Rol client; incluye waiting, called e in_service.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedTicketsOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/{id}:
+    get:
+      tags: [Turnos]
+      operationId: getTicket
+      summary: Consultar turno
+      description: Cliente propietario, empleado asignado o admin propietario; fuera del alcance devuelve 404.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/{id}/cancel:
+    patch:
+      tags: [Turnos]
+      operationId: cancelTicket
+      summary: Cancelar turno
+      description: Cliente propietario, empleado asignado o admin propietario; solo desde waiting o called.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: [string, 'null']
+                  maxLength: 255
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/queue:
+    get:
+      tags: [Turnos]
+      operationId: getEstablishmentQueue
+      summary: Consultar fila del día
+      description: Rol employee asignado o admin propietario.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/QueueOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/queue/call-next:
+    post:
+      tags: [Turnos]
+      operationId: callNextTicket
+      summary: Llamar al siguiente turno
+      description: Rol employee asignado o admin propietario; aplica bloqueo FIFO y encola ticket_called.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/{id}/start:
+    post:
+      tags: [Turnos]
+      operationId: startTicket
+      summary: Iniciar atención
+      description: Rol employee asignado o admin propietario; transición llamada a in_service.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/{id}/complete:
+    post:
+      tags: [Turnos]
+      operationId: completeTicket
+      summary: Completar atención
+      description: Rol employee asignado o admin propietario; transición in_service a completed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /tickets/{id}/no-show:
+    post:
+      tags: [Turnos]
+      operationId: markTicketNoShow
+      summary: Marcar cliente ausente
+      description: Rol employee asignado o admin propietario; transición called a no_show.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/tickets:
+    get:
+      tags: [Turnos]
+      operationId: listEstablishmentTickets
+      summary: Consultar historial de establecimiento
+      description: Rol employee asignado o admin propietario.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TicketStatus'
+        - name: service_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedTicketsOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /establishments/{id}/stats:
+    get:
+      tags: [Turnos]
+      operationId: getEstablishmentStats
+      summary: Consultar estadísticas
+      description: Rol admin propietario; las métricas se calculan sobre el rango inclusivo from-to.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          $ref: '#/components/responses/StatsOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /notifications/me:
+    get:
+      tags: [Notificaciones]
+      operationId: listMyNotifications
+      summary: Listar avisos del cliente
+      description: Rol client. La consulta siempre se limita al sub del JWT y no revela datos del destinatario.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedNotificationsOk'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /internal/users/{id}:
+    get:
+      tags: [Interno]
+      servers:
+        - url: /
+          description: Listener interno loopback
+      operationId: getInternalUser
+      summary: Consultar elegibilidad de empleado
+      description: Solo Turnos. Requiere X-Internal-Key; nunca devuelve email ni teléfono.
+      security:
+        - internalKey: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/ServiceName'
+        - $ref: '#/components/parameters/ParentRequestId'
+      responses:
+        '200':
+          description: Usuario y elegibilidad.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      role:
+                        type: string
+                        const: employee
+                      is_active:
+                        type: boolean
+                      created_by_user_id:
+                        type: [integer, 'null']
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /internal/notifications:
+    post:
+      tags: [Interno]
+      servers:
+        - url: /
+          description: Listener interno loopback
+      operationId: createInternalNotification
+      summary: Registrar aviso idempotente
+      description: Solo el worker de Turnos. Crea el aviso y encola el correo en una transacción.
+      security:
+        - internalKey: []
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+        - $ref: '#/components/parameters/ParentRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalNotificationRequest'
+      responses:
+        '202':
+          description: Aviso creado y correo encolado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalNotificationResponse'
+        '200':
+          description: Aviso existente para el mismo ticket y tipo; no duplica el envío.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalNotificationResponse'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '422':
+          $ref: '#/components/responses/ApiError'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /internal/health/usuarios:
+    get:
+      tags: [Interno]
+      servers:
+        - url: /
+          description: Listener interno loopback
+      operationId: healthUsuarios
+      summary: Salud de Usuarios
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthOk'
+        '503':
+          $ref: '#/components/responses/ApiError'
+  /internal/health/turnos:
+    get:
+      tags: [Interno]
+      servers:
+        - url: /
+          description: Listener interno loopback
+      operationId: healthTurnos
+      summary: Salud de Turnos
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthOk'
+        '503':
+          $ref: '#/components/responses/ApiError'
+  /internal/health/notificaciones:
+    get:
+      tags: [Interno]
+      servers:
+        - url: /
+          description: Listener interno loopback
+      operationId: healthNotificaciones
+      summary: Salud de Notificaciones
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/HealthOk'
+        '503':
+          $ref: '#/components/responses/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT RS256 con kid y claims sub, role, name, email, iss, aud, iat, exp y jti.
+    webRefreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Secure-fc_refresh
+      description: Cookie HttpOnly, Secure según entorno, SameSite=Strict, Path=/api/v1/auth/web.
+    csrfCookie:
+      type: apiKey
+      in: cookie
+      name: fc_csrf
+      description: Cookie SameSite=Strict cuyo valor debe coincidir con X-CSRF-Token.
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+      description: Secreto único por pareja de servicios, comparado con hash_equals.
+  headers:
+    RequestId:
+      description: Identificador de la petición generado por Nginx y propagado al cuerpo de error.
+      schema:
+        type: string
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: per_page
+      in: query
+      description: Tamaño de página; máximo 50.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    OriginHeader:
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uri
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema:
+        type: string
+    ServiceName:
+      name: X-Service-Name
+      in: header
+      required: false
+      schema:
+        type: string
+        example: turnos
+    ParentRequestId:
+      name: X-Parent-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+    FilaceroRequestId:
+      name: X-Filacero-Request-Id
+      in: header
+      description: Generado por el gateway; el cliente no debe elegir este valor.
+      required: false
+      schema:
+        type: string
+  responses:
+    ApiError:
+      description: Error de API con formato uniforme y request_id.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            validation:
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Los datos enviados no son válidos.
+                  details:
+                    email: [El correo no es válido.]
+                request_id: 7f3c9a1e-2b64-4d08-9a55-0c1e8d2b7a10
+    UserOk:
+      description: Perfil de usuario.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UserEnvelope'
+    WebSessionCreated:
+      description: Sesión web creada; el refresh token solo se entrega en cookie.
+      headers:
+        Set-Cookie:
+          description: Cookies __Secure-fc_refresh (HttpOnly) y fc_csrf; ambas SameSite=Strict.
+          schema:
+            type: string
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WebSessionEnvelope'
+    WebSessionOk:
+      description: Sesión iniciada; incluye el JWT en JSON y cookies de refresh y CSRF.
+      headers:
+        Set-Cookie:
+          description: Cookies __Secure-fc_refresh (HttpOnly) y fc_csrf; ambas SameSite=Strict.
+          schema:
+            type: string
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WebSessionEnvelope'
+    WebRefreshOk:
+      description: Access token renovado; cookies rotadas.
+      headers:
+        Set-Cookie:
+          description: Nuevas cookies __Secure-fc_refresh (HttpOnly) y fc_csrf; ambas SameSite=Strict.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WebRefreshEnvelope'
+    MobileSessionCreated:
+      description: Cliente registrado con tokens móviles.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MobileSessionEnvelope'
+    MobileSessionOk:
+      description: Tokens móviles emitidos o renovados.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MobileSessionEnvelope'
+    EstablishmentOk:
+      description: Establecimiento.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EstablishmentEnvelope'
+    ServiceOk:
+      description: Servicio.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ServiceEnvelope'
+    ServiceListOk:
+      description: Servicios del establecimiento.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Service'
+    StaffListOk:
+      description: Personal asignado.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StaffAssignment'
+    StaffAssignmentCreated:
+      description: Asignación creada.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                $ref: '#/components/schemas/StaffAssignment'
+    TicketOk:
+      description: Turno.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TicketEnvelope'
+    QueueOk:
+      description: Turnos en atención y en espera, con totales y metadatos de paginación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/QueueEnvelope'
+    StatsOk:
+      description: Métricas exactas del rango solicitado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/StatsEnvelope'
+    PaginatedUsersOk:
+      description: Página de usuarios.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PaginatedUsers'
+    PaginatedEstablishmentsOk:
+      description: Página de establecimientos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PaginatedEstablishments'
+    PaginatedTicketsOk:
+      description: Página de turnos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PaginatedTickets'
+    PaginatedNotificationsOk:
+      description: Página de avisos del usuario autenticado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PaginatedNotifications'
+    HealthOk:
+      description: Servicio disponible y conectado a su base de datos.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: ok
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              enum:
+                - BAD_REQUEST
+                - UNAUTHENTICATED
+                - TOKEN_EXPIRED
+                - INVALID_CREDENTIALS
+                - REFRESH_INVALID
+                - INTERNAL_KEY_INVALID
+                - FORBIDDEN
+                - ROLE_NOT_ALLOWED
+                - ACCOUNT_DISABLED
+                - CSRF_MISMATCH
+                - NOT_FOUND
+                - EMPLOYEE_NOT_FOUND
+                - EMAIL_TAKEN
+                - ACTIVE_TICKET_EXISTS
+                - RECEPTION_CLOSED
+                - INVALID_STATE
+                - QUEUE_EMPTY
+                - STAFF_ALREADY_ATTENDING
+                - STAFF_ALREADY_ASSIGNED
+                - ESTABLISHMENT_HAS_ACTIVE_TICKETS
+                - PAYLOAD_TOO_LARGE
+                - VALIDATION_ERROR
+                - EMPLOYEE_NOT_ELIGIBLE
+                - TOO_MANY_REQUESTS
+                - SERVER_ERROR
+                - SERVICE_UNAVAILABLE
+                - USERS_UNAVAILABLE
+            message:
+              type: string
+            details:
+              type: [object, array, 'null']
+              additionalProperties: true
+        request_id:
+          type: string
+    RegisterRequest:
+      type: object
+      required: [name, email, password, password_confirmation]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 190
+        password:
+          $ref: '#/components/schemas/Password'
+        password_confirmation:
+          type: string
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+    Password:
+      type: string
+      minLength: 8
+      maxLength: 64
+      description: Al menos una letra y un número; no puede ser igual al correo.
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password, new_password_confirmation]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          $ref: '#/components/schemas/Password'
+        new_password_confirmation:
+          type: string
+    ResetEmployeePasswordRequest:
+      type: object
+      required: [new_password, new_password_confirmation]
+      properties:
+        new_password:
+          $ref: '#/components/schemas/Password'
+        new_password_confirmation:
+          type: string
+    CreateEmployeeRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 190
+        password:
+          $ref: '#/components/schemas/Password'
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, employee, client]
+        phone:
+          type: [string, 'null']
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    UserEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+    WebSessionEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            access_token:
+              type: string
+            token_type:
+              type: string
+              const: Bearer
+            expires_in:
+              type: integer
+    WebRefreshEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            access_token:
+              type: string
+            token_type:
+              type: string
+              const: Bearer
+            expires_in:
+              type: integer
+    MobileSessionEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            access_token:
+              type: string
+            refresh_token:
+              type: string
+            token_type:
+              type: string
+              const: Bearer
+            expires_in:
+              type: integer
+    CreateEstablishmentRequest:
+      type: object
+      required: [name, address]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 255
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        timezone:
+          type: string
+          default: America/Mexico_City
+    UpdateEstablishmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 255
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        timezone:
+          type: string
+      minProperties: 1
+    Establishment:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        address:
+          type: string
+        phone:
+          type: [string, 'null']
+        timezone:
+          type: string
+        accepting_tickets:
+          type: boolean
+        is_active:
+          type: boolean
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+    EstablishmentEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            establishment:
+              $ref: '#/components/schemas/Establishment'
+    ServiceWriteRequest:
+      type: object
+      required: [name, avg_duration_min]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        avg_duration_min:
+          type: integer
+          minimum: 1
+    ServiceUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/ServiceWriteRequest'
+        - type: object
+          required: [is_active]
+          properties:
+            is_active:
+              type: boolean
+    Service:
+      type: object
+      properties:
+        id:
+          type: integer
+        establishment_id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        avg_duration_min:
+          type: integer
+        is_active:
+          type: boolean
+    ServiceEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            service:
+              $ref: '#/components/schemas/Service'
+    StaffAssignment:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        employee_name:
+          type: string
+    TicketStatus:
+      type: string
+      enum: [waiting, called, in_service, completed, cancelled, no_show, expired]
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: integer
+        code:
+          type: string
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        queue_date:
+          type: string
+          format: date
+        establishment:
+          type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        service:
+          $ref: '#/components/schemas/Service'
+        position:
+          type: [integer, 'null']
+        people_ahead:
+          type: [integer, 'null']
+        estimated_wait_min:
+          type: [integer, 'null']
+        created_at:
+          type: string
+          format: date-time
+        called_at:
+          type: [string, 'null']
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        cancelled_at:
+          type: [string, 'null']
+          format: date-time
+        attended_by_name:
+          type: [string, 'null']
+    TicketEnvelope:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Ticket'
+    PageMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        last_page:
+          type: integer
+    PaginatedUsers:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PaginatedEstablishments:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Establishment'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PaginatedTickets:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    QueueEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            in_attention:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  code:
+                    type: string
+                  status:
+                    type: string
+                    enum: [called, in_service]
+                  client_name:
+                    type: string
+                  service:
+                    type: string
+                  attended_by_user_id:
+                    type: integer
+                  attended_by_name:
+                    type: string
+            waiting:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  code:
+                    type: string
+                  status:
+                    type: string
+                    const: waiting
+                  client_name:
+                    type: string
+                  service:
+                    type: string
+                  waiting_since:
+                    type: string
+                    format: date-time
+            totals:
+              type: object
+              properties:
+                waiting:
+                  type: integer
+                in_attention:
+                  type: integer
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    StatsEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            range:
+              type: object
+              properties:
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+            totals:
+              type: object
+              additionalProperties:
+                type: integer
+            avg_wait_min:
+              type: [number, 'null']
+            avg_service_min:
+              type: [number, 'null']
+            by_day:
+              type: array
+              items:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  completed:
+                    type: integer
+            by_service:
+              type: array
+              items:
+                type: object
+                properties:
+                  service_id:
+                    type: integer
+                  name:
+                    type: string
+                  completed:
+                    type: integer
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+        ticket_id:
+          type: integer
+        type:
+          type: string
+          enum: [ticket_created, ticket_near, ticket_called]
+        status:
+          type: string
+          enum: [pending, sent, failed, expired]
+        title:
+          type: string
+        establishment_name:
+          type: string
+        code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    PaginatedNotifications:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    InternalNotificationRequest:
+      type: object
+      required: [ticket_id, user_id, type, recipient_email, recipient_name, data, expires_at]
+      properties:
+        ticket_id:
+          type: integer
+          minimum: 1
+        user_id:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          enum: [ticket_created, ticket_near, ticket_called]
+        recipient_email:
+          type: string
+          format: email
+        recipient_name:
+          type: string
+        data:
+          type: object
+          required: [establishment_name, code]
+          properties:
+            establishment_name:
+              type: string
+            code:
+              type: string
+            position:
+              type: [integer, 'null']
+        expires_at:
+          type: string
+          format: date-time
+    InternalNotificationResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            id:
+              type: integer
+            status:
+              type: string
+              enum: [pending, sent, failed, expired]
