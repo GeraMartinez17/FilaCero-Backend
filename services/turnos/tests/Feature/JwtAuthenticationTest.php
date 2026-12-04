@@ -99,6 +99,24 @@ class JwtAuthenticationTest extends TestCase
             ->assertJsonPath('error.code', 'UNAUTHENTICATED');
     }
 
+    public function test_public_key_can_be_loaded_from_base64_without_a_pem_file(): void
+    {
+        config([
+            'jwt.public_key_base64' => base64_encode($this->publicKey),
+            'jwt.public_key_path' => $this->keyDirectory.DIRECTORY_SEPARATOR.'missing-public.pem',
+        ]);
+
+        $this->withToken($this->token('admin'))
+            ->getJson('/_test/jwt')
+            ->assertOk()
+            ->assertExactJson([
+                'sub' => '42',
+                'role' => 'admin',
+                'name' => 'Test User',
+                'email' => 'test@example.test',
+            ]);
+    }
+
     private function token(string $role, ?int $expiresAt = null): string
     {
         return JWT::encode($this->claims($role, $expiresAt), $this->privateKey, 'RS256', 'test-kid');

@@ -272,6 +272,23 @@ class TurnosApiTest extends TestCase
         $this->assertDatabaseHas('services', ['id' => $serviceId, 'is_active' => false]);
     }
 
+    public function test_owner_can_include_inactive_services_with_true_query_string(): void
+    {
+        $establishment = $this->createEstablishment(1);
+        $active = $this->createService($establishment->id, ['name' => 'Activo']);
+        $inactive = $this->createService($establishment->id, [
+            'name' => 'Inactivo',
+            'is_active' => false,
+        ]);
+
+        $this->withToken($this->token('admin', 1))
+            ->getJson('/api/v1/establishments/'.$establishment->id.'/services?include_inactive=true')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $active->id])
+            ->assertJsonFragment(['id' => $inactive->id]);
+    }
+
     public function test_ticket_creation_assigns_daily_numbers_and_calculates_positions_and_wait(): void
     {
         $establishment = $this->createEstablishment(1);

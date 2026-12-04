@@ -128,6 +128,53 @@ class AuthFlowTest extends TestCase
             ->assertJsonPath('data.user.role', 'client');
     }
 
+    public function test_jwt_keys_can_be_loaded_from_base64_environment_values(): void
+    {
+        config([
+            'jwt.private_key_base64' => base64_encode((string) file_get_contents($this->privateKeyPath)),
+            'jwt.public_key_base64' => base64_encode((string) file_get_contents($this->publicKeyPath)),
+            'jwt.private_key_path' => $this->keyDirectory.DIRECTORY_SEPARATOR.'missing-private.pem',
+            'jwt.public_key_path' => $this->keyDirectory.DIRECTORY_SEPARATOR.'missing-public.pem',
+        ]);
+
+        $registration = $this->postJson('/api/v1/auth/web/register', [
+            'name' => 'Base64 Admin',
+            'email' => 'base64-admin@example.test',
+            'password' => 'AdminPass123',
+            'password_confirmation' => 'AdminPass123',
+        ])->assertCreated();
+
+        $this->withToken($registration->json('data.access_token'))
+            ->getJson('/api/v1/auth/me')
+            ->assertOk();
+    }
+
+    public function test_cookie_same_site_can_be_configured_for_cross_origin_https(): void
+    {
+        config([
+            'jwt.cookie_secure' => true,
+            'jwt.cookie_same_site' => 'none',
+            'jwt.refresh_cookie_name' => '__Secure-fc_refresh',
+        ]);
+
+        $registration = $this->postJson('/api/v1/auth/web/register', [
+            'name' => 'Cross Origin Admin',
+            'email' => 'cross-origin-admin@example.test',
+            'password' => 'AdminPass123',
+            'password_confirmation' => 'AdminPass123',
+        ])->assertCreated();
+
+        $refreshCookie = $registration->getCookie('__Secure-fc_refresh', false);
+        $csrfCookie = $registration->getCookie('fc_csrf', false);
+
+        $this->assertNotNull($refreshCookie);
+        $this->assertNotNull($csrfCookie);
+        $this->assertSame('none', $refreshCookie->getSameSite());
+        $this->assertSame('none', $csrfCookie->getSameSite());
+        $this->assertTrue($refreshCookie->isSecure());
+        $this->assertTrue($csrfCookie->isSecure());
+    }
+
     public function test_mobile_refresh_rotates_tokens_and_reuse_outside_grace_revokes_the_family(): void
     {
         $registration = $this->registerMobile('client@example.test');

@@ -12,10 +12,20 @@ class JwtTokenService
 {
     public function issue(User $user, string $familyId): string
     {
-        $keyPath = $this->resolvePath((string) config('jwt.private_key_path'));
+        $privateKeyBase64 = config('jwt.private_key_base64');
 
-        if (! is_file($keyPath) || ($privateKey = file_get_contents($keyPath)) === false) {
-            throw new RuntimeException('JWT private key is missing or unreadable.');
+        if (is_string($privateKeyBase64) && trim($privateKeyBase64) !== '') {
+            $privateKey = base64_decode(trim($privateKeyBase64), true);
+
+            if (! is_string($privateKey) || $privateKey === '') {
+                throw new RuntimeException('JWT private key base64 is invalid.');
+            }
+        } else {
+            $keyPath = $this->resolvePath((string) config('jwt.private_key_path'));
+
+            if (! is_file($keyPath) || ($privateKey = file_get_contents($keyPath)) === false) {
+                throw new RuntimeException('JWT private key is missing or unreadable.');
+            }
         }
 
         $issuedAt = now()->timestamp;

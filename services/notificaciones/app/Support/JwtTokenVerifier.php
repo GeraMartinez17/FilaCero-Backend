@@ -16,10 +16,20 @@ class JwtTokenVerifier
 {
     public function decode(string $token): stdClass
     {
-        $keyPath = $this->resolvePath((string) config('jwt.public_key_path'));
+        $publicKeyBase64 = config('jwt.public_key_base64');
 
-        if (! is_file($keyPath) || ($publicKey = file_get_contents($keyPath)) === false) {
-            throw new RuntimeException('JWT public key is missing or unreadable.');
+        if (is_string($publicKeyBase64) && trim($publicKeyBase64) !== '') {
+            $publicKey = base64_decode(trim($publicKeyBase64), true);
+
+            if (! is_string($publicKey) || $publicKey === '') {
+                throw new RuntimeException('JWT public key base64 is invalid.');
+            }
+        } else {
+            $keyPath = $this->resolvePath((string) config('jwt.public_key_path'));
+
+            if (! is_file($keyPath) || ($publicKey = file_get_contents($keyPath)) === false) {
+                throw new RuntimeException('JWT public key is missing or unreadable.');
+            }
         }
 
         $kid = (string) config('jwt.kid');

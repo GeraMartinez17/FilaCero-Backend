@@ -1,0 +1,6 @@
+**
+!gateway/
+!gateway/Dockerfile
+!gateway/nginx/
+!gateway/nginx/railway.conf
+!gateway/nginx/railway-entrypoint.sh

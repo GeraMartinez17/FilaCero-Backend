@@ -60,6 +60,16 @@ Backend FilaCero para Windows: tres aplicaciones Laravel 12 independientes, gate
 
    El script E2E no modifica el esquema ni borra datos: crea cuentas y registros de prueba y reporta cada comprobación. Para preparar una instalación nueva, ejecuta las migraciones indicadas arriba. `migrate:fresh --force` es destructivo y solo debe usarse deliberadamente contra una base de datos descartable. No subas los archivos `.env`.
 
+## Despliegue en Railway
+
+El gateway se construye con el contexto en la raíz del repositorio y `gateway/Dockerfile`. Railway proporciona `PORT`; configura además `USUARIOS_HOST`, `TURNOS_HOST` y `NOTIFICACIONES_HOST` con los hostnames privados y puertos internos de cada servicio (por ejemplo, `usuarios.railway.internal:8080`). El gateway enruta únicamente las rutas públicas `/api/v1`, responde `404` para `/internal/*` y elimina `X-Internal-Key` antes de enviar peticiones a un servicio.
+
+En cada servicio configura `WEB_ORIGIN` con el origen HTTPS exacto de FilaCero-Web, por ejemplo `https://filacero-web.up.railway.app`. `CORS_ALLOWED_ORIGINS` puede contener orígenes HTTPS adicionales separados por comas. Las tres aplicaciones habilitan CORS con credenciales, permiten `Authorization` para la app móvil y no requieren una cabecera `Origin` para solicitudes móviles Bearer.
+
+En Usuarios configura `COOKIE_SECURE=true` y `COOKIE_SAMESITE=none` para el frontend y el API alojados en subdominios distintos. En local, los valores predeterminados siguen siendo `COOKIE_SECURE=false` y `COOKIE_SAMESITE=strict`. Nunca uses `SameSite=None` sin HTTPS y `Secure`.
+
+Para no montar archivos PEM, configura `JWT_PRIVATE_KEY_BASE64` solo en Usuarios y `JWT_PUBLIC_KEY_BASE64` en los tres servicios, codificando en Base64 el contenido PEM correspondiente. Usuarios usa la privada para firmar y la pública para validar; Turnos y Notificaciones solo necesitan la pública. Si las variables Base64 no están configuradas, las aplicaciones siguen leyendo `storage/keys/private.pem` y `storage/keys/public.pem` localmente. Mantén las llaves privadas fuera de Git y no configures la llave privada en otros servicios.
+
 ## Validación
 
 La CI corre en Windows con PHP 8.2 y 8.5, Laravel Pint y PHPUnit para los tres servicios. Localmente, habilita `pdo_sqlite` para las pruebas y ejecuta `vendor\bin\pint --test` y `php artisan test` desde cada carpeta de servicio.

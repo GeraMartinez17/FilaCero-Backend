@@ -18,11 +18,10 @@ class ServiceController extends Controller
         $claims = $request->user();
         $establishment = $this->access->visible($id, $claims);
         $validated = $request->validate([
-            'include_inactive' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
         ]);
-        $includeInactive = (bool) ($validated['include_inactive'] ?? false);
+        $includeInactive = $request->boolean('include_inactive');
 
         if ($includeInactive && $claims->role !== 'admin') {
             throw new ApiException(403, 'FORBIDDEN', 'Solo el administrador propietario puede consultar servicios inactivos.');

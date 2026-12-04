@@ -266,7 +266,7 @@ class AuthController extends Controller
             (bool) config('jwt.cookie_secure'),
             true,
             false,
-            'strict'
+            config('jwt.cookie_same_site')
         );
     }
 
@@ -281,7 +281,7 @@ class AuthController extends Controller
             (bool) config('jwt.cookie_secure'),
             false,
             false,
-            'strict'
+            config('jwt.cookie_same_site')
         );
     }
 
@@ -296,7 +296,7 @@ class AuthController extends Controller
             (bool) config('jwt.cookie_secure'),
             $httpOnly,
             false,
-            'strict'
+            config('jwt.cookie_same_site')
         );
     }
 
