@@ -32,12 +32,12 @@ return [
     ],
 
     'filacero_users' => [
-        'base_url' => env('INTERNAL_BASE_URL', 'http://127.0.0.1:8080'),
+        'base_url' => env('USUARIOS_INTERNAL_URL', env('INTERNAL_BASE_URL', 'http://127.0.0.1:8080')),
         'internal_key' => env('INTERNAL_KEY_TURNOS_USUARIOS'),
     ],
 
     'filacero_notifications' => [
-        'base_url' => env('INTERNAL_BASE_URL', 'http://127.0.0.1:8080'),
+        'base_url' => env('NOTIFICACIONES_INTERNAL_URL', env('INTERNAL_BASE_URL', 'http://127.0.0.1:8080')),
         'internal_key' => env('INTERNAL_KEY_TURNOS_NOTIFICACIONES'),
     ],
 
